@@ -3,18 +3,16 @@
 //E->E-T
 //E->T
 //
-//
 //T->T*F
 //T->T/F
 //T->F
 //
-//
-//F->INTERGER
+//F->INTEGER
 //F->(E)
 //
 const std = @import("std");
 
-const TokenType = enum {
+pub const TokenType = enum {
     NUMBER,
     PLUS,
     MINUS,
@@ -22,33 +20,34 @@ const TokenType = enum {
     SLASH,
     LPAREN,
     RPAREN,
+    EOF,
 };
 
-const Token = struct {
+pub const Token = struct {
     Type: TokenType,
     Literal: []const u8,
     LineNumber: usize,
 };
 
-const Lexer = struct {
-    input: []const u8, // program that will come from outside as input
-    tokens: std.ArrayList(Token) = .empty, //will be storing tokens here to give parsser
-    currentPos: usize = 0, //position pointer for charectors on program slice/string
-    line: usize = 1, //line pointer
+pub const Lexer = struct {
+    input: []const u8,
+    tokens: std.ArrayList(Token) = .empty,
+    currentPos: usize = 0,
+    line: usize = 1,
 
-    fn init(input: []const u8) Lexer { //initialse of lexer
+    pub fn init(input: []const u8) Lexer {
         return .{ .input = input };
     }
 
-    fn deinit(self: *Lexer, allocator: std.mem.Allocator) void { //ok so this will clear tokens from heap memory after lexer life ends ONLY IF DENIT IS USED.
-        self.tokens.deinit(allocator); //calling deinit of tokens which is provided by std.arraylist because it takes memory in heap .
+    pub fn deinit(self: *Lexer, allocator: std.mem.Allocator) void {
+        self.tokens.deinit(allocator);
     }
 
-    fn scanTokens(self: *Lexer, allocator: std.mem.Allocator) !void { // it will retrun list of tokens
-        while (self.currentPos < self.input.len) { // iterate until currentpos pointer not reache to inputs ends
-            const c = self.input[self.currentPos]; //grab the current charector
+    pub fn scanTokens(self: *Lexer, allocator: std.mem.Allocator) !std.ArrayList(Token) {
+        while (self.currentPos < self.input.len) {
+            const c = self.input[self.currentPos];
 
-            switch (c) { //find what the charecter was
+            switch (c) {
                 ' ', '\t', '\r' => self.currentPos += 1,
                 '\n' => {
                     self.currentPos += 1;
@@ -67,22 +66,39 @@ const Lexer = struct {
                     try self.addToken(allocator, .NUMBER, length);
                 },
 
-                else => return error.UnexpectedCharacter, // if nothing in TokenType then return error
+                else => return error.UnexpectedCharacter,
             }
         }
+
+        // Yahan 'try' lagana zaroori tha
+        try self.tokens.append(
+            allocator,
+            .{
+                .Type = TokenType.EOF,
+                .Literal = "",
+                .LineNumber = self.line,
+            },
+        );
+
+        return self.tokens;
     }
 
-    //this method will sotor the token(type,Literal,and LineNumber) in tokens which is an arraylist
     fn addToken(self: *Lexer, allocator: std.mem.Allocator, t: TokenType, len: usize) !void {
         const start = self.currentPos;
         self.currentPos += len;
-        try self.tokens.append(allocator, .{ .Type = t, .Literal = self.input[start..self.currentPos], .LineNumber = self.line });
+        try self.tokens.append(
+            allocator,
+            .{
+                .Type = t,
+                .Literal = self.input[start..self.currentPos],
+                .LineNumber = self.line,
+            },
+        );
     }
 
-    //this method will count the length of number that is appeared in program so addtoken can get token length
     fn scanNumber(self: *Lexer) usize {
         var end = self.currentPos;
-        while (end < self.input.len and std.ascii.isDigit(self.input[end])) { //those charectors on pointer end should be an digit if not then loop will stop
+        while (end < self.input.len and std.ascii.isDigit(self.input[end])) {
             end += 1;
         }
         return end - self.currentPos;
